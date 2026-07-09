@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方块世界 WebCraft — 网页版我的世界</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<div id="ui">
+  <!-- 屏幕色调覆盖层 -->
+  <div id="overlay-water" class="overlay"></div>
+  <div id="overlay-damage" class="overlay"></div>
+  <div id="vignette"></div>
+
+  <!-- 游戏内 HUD -->
+  <div id="hud" class="hidden">
+    <div id="crosshair">+</div>
+    <div id="messages"></div>
+    <div id="debug" class="hidden"></div>
+    <div id="hud-bottom">
+      <div id="item-name"></div>
+      <div id="stats">
+        <div id="hearts" class="stat-row"></div>
+        <div id="hunger" class="stat-row"></div>
+      </div>
+      <div id="air" class="stat-row"></div>
+      <div id="hotbar"></div>
+    </div>
+  </div>
+
+  <!-- 命令输入栏 -->
+  <div id="cmd-bar" class="hidden">
+    <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" placeholder="输入命令，例如 /time set day">
+  </div>
+
+  <!-- 拖拽中的物品（跟随鼠标） -->
+  <div id="cursor-item" class="hidden"><canvas width="48" height="48"></canvas><span class="count"></span></div>
+
+  <!-- ============ 各屏幕 ============ -->
+  <div id="screens">
+
+    <!-- 主菜单 -->
+    <div id="screen-main" class="screen">
+      <div class="menu-panel">
+        <h1 id="main-title">方块世界</h1>
+        <div class="subtitle">WebCraft · 纯网页版我的世界</div>
+        <div id="world-list"></div>
+        <div class="btn-row">
+          <button id="btn-new-world" class="btn">创建新世界</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-settings-main" class="btn half">设置</button>
+          <button id="btn-help" class="btn half">操作说明</button>
+        </div>
+        <div class="footer-note">零依赖 · 本地存档 · WebGL 渲染</div>
+      </div>
+    </div>
+
+    <!-- 创建世界 -->
+    <div id="screen-create" class="screen hidden">
+      <div class="menu-panel">
+        <h2>创建新世界</h2>
+        <label class="field-label">世界名称</label>
+        <input id="world-name" type="text" maxlength="24" value="新的世界" autocomplete="off">
+        <label class="field-label">种子（留空则随机）</label>
+        <input id="world-seed" type="text" maxlength="32" placeholder="任意文字或数字" autocomplete="off">
+        <div class="btn-row">
+          <button id="btn-mode-toggle" class="btn">游戏模式：生存</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-create-ok" class="btn half green">开始游戏</button>
+          <button id="btn-create-back" class="btn half">返回</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 加载中 -->
+    <div id="screen-loading" class="screen hidden">
+      <div class="menu-panel">
+        <h2 id="loading-text">正在生成世界…</h2>
+        <div class="progress"><div id="loading-bar"></div></div>
+        <div id="loading-tip" class="footer-note">提示：按 F3 查看调试信息</div>
+      </div>
+    </div>
+
+    <!-- 暂停菜单 -->
+    <div id="screen-pause" class="screen hidden">
+      <div class="menu-panel">
+        <h2>游戏暂停</h2>
+        <div class="btn-row"><button id="btn-resume" class="btn">回到游戏</button></div>
+        <div class="btn-row"><button id="btn-settings-pause" class="btn">设置</button></div>
+        <div class="btn-row"><button id="btn-help-pause" class="btn">操作说明</button></div>
+        <div class="btn-row"><button id="btn-quit-save" class="btn red">保存并退出</button></div>
+      </div>
+    </div>
+
+    <!-- 设置 -->
+    <div id="screen-settings" class="screen hidden">
+      <div class="menu-panel">
+        <h2>设置</h2>
+        <div class="setting-row"><span>渲染距离</span><input id="set-dist" type="range" min="2" max="10" step="1"><span id="val-dist" class="setting-val"></span></div>
+        <div class="setting-row"><span>视野 FOV</span><input id="set-fov" type="range" min="50" max="110" step="1"><span id="val-fov" class="setting-val"></span></div>
+        <div class="setting-row"><span>鼠标灵敏度</span><input id="set-sens" type="range" min="1" max="20" step="1"><span id="val-sens" class="setting-val"></span></div>
+        <div class="setting-row"><span>音量</span><input id="set-vol" type="range" min="0" max="100" step="5"><span id="val-vol" class="setting-val"></span></div>
+        <div class="setting-row"><span>视角摇晃</span><button id="set-bob" class="btn mini">开</button></div>
+        <div class="btn-row"><button id="btn-settings-back" class="btn">完成</button></div>
+      </div>
+    </div>
+
+    <!-- 操作说明 -->
+    <div id="screen-help" class="screen hidden">
+      <div class="menu-panel wide">
+        <h2>操作说明</h2>
+        <div id="help-body">
+          <div class="help-col">
+            <p><b>W A S D</b> — 移动</p>
+            <p><b>空格</b> — 跳跃 / 游泳上浮</p>
+            <p><b>Shift</b> — 潜行（防坠落）/ 下降</p>
+            <p><b>Ctrl</b> — 疾跑</p>
+            <p><b>鼠标左键</b> — 挖掘 / 攻击</p>
+            <p><b>鼠标右键</b> — 放置 / 交互 / 进食</p>
+            <p><b>滚轮 / 1-9</b> — 切换快捷栏</p>
+            <p><b>Q</b> — 丢弃手中物品</p>
+          </div>
+          <div class="help-col">
+            <p><b>E</b> — 背包 / 合成</p>
+            <p><b>双击空格</b> — 创造模式飞行</p>
+            <p><b>/</b> — 命令（/time /gamemode /tp /give）</p>
+            <p><b>F3</b> — 调试信息</p>
+            <p><b>F2</b> — 截图保存</p>
+            <p><b>Esc</b> — 暂停菜单</p>
+            <p>右键<b>工作台</b>打开 3×3 合成</p>
+            <p>右键<b>TNT</b> 点燃，小心爆炸！</p>
+          </div>
+        </div>
+        <div class="btn-row"><button id="btn-help-back" class="btn">返回</button></div>
+      </div>
+    </div>
+
+    <!-- 死亡界面 -->
+    <div id="screen-death" class="screen hidden">
+      <div class="menu-panel death">
+        <h2>你死了！</h2>
+        <div id="death-msg" class="subtitle"></div>
+        <div class="btn-row"><button id="btn-respawn" class="btn">重生</button></div>
+        <div class="btn-row"><button id="btn-death-quit" class="btn">退出到主菜单</button></div>
+      </div>
+    </div>
+
+    <!-- 背包 / 工作台 / 熔炉 / 箱子 统一模态 -->
+    <div id="screen-inv" class="screen hidden">
+      <div id="inv-panel">
+        <div id="inv-title">背包</div>
+
+        <!-- 随身 2x2 合成 -->
+        <div id="sec-craft2" class="inv-section">
+          <div class="craft-wrap">
+            <div id="craft2-grid" class="slot-grid c2"></div>
+            <div class="craft-arrow">➜</div>
+            <div id="craft2-result" class="slot-grid c1"></div>
+          </div>
+        </div>
+
+        <!-- 工作台 3x3 合成 -->
+        <div id="sec-craft3" class="inv-section hidden">
+          <div class="craft-wrap">
+            <div id="craft3-grid" class="slot-grid c3"></div>
+            <div class="craft-arrow">➜</div>
+            <div id="craft3-result" class="slot-grid c1"></div>
+          </div>
+        </div>
+
+        <!-- 熔炉 -->
+        <div id="sec-furnace" class="inv-section hidden">
+          <div class="furnace-wrap">
+            <div class="furnace-left">
+              <div id="furnace-input" class="slot-grid c1"></div>
+              <div id="furnace-flame">🔥</div>
+              <div id="furnace-fuel" class="slot-grid c1"></div>
+            </div>
+            <div class="furnace-mid">
+              <div class="progress small"><div id="furnace-progress"></div></div>
+            </div>
+            <div id="furnace-output" class="slot-grid c1 big-slot"></div>
+          </div>
+        </div>
+
+        <!-- 箱子 -->
+        <div id="sec-chest" class="inv-section hidden">
+          <div id="chest-grid" class="slot-grid c9"></div>
+        </div>
+
+        <!-- 创造模式物品选择 -->
+        <div id="sec-creative" class="inv-section hidden">
+          <div class="inv-label">所有物品</div>
+          <div id="creative-grid" class="slot-grid c9 scrolly"></div>
+        </div>
+
+        <!-- 玩家背包 + 快捷栏 -->
+        <div id="sec-player-inv" class="inv-section">
+          <div class="inv-label">物品栏</div>
+          <div id="inv-grid" class="slot-grid c9"></div>
+          <div id="inv-hotbar" class="slot-grid c9 hotbar-grid"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/utils.js"></script>
+<script src="js/mat4.js"></script>
+<script src="js/noise.js"></script>
+<script src="js/blocks.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/worldgen.js"></script>
+<script src="js/world.js"></script>
+<script src="js/mesher.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/input.js"></script>
+<script src="js/player.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/mobs.js"></script>
+<script src="js/inventory.js"></script>
+<script src="js/crafting.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/save.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
